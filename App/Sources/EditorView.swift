@@ -253,7 +253,7 @@ struct EditorView: View {
         }
     }
 
-    private func rgb(_ c: RGB, _ make: @escaping (RGB) -> BackgroundStyle) -> Binding<Color> {
+    private func rgb(_ c: RGB, _ make: @escaping (RGB) -> FaceBackground) -> Binding<Color> {
         Binding(get: { c.color }, set: { model.project.background = make(RGB($0)) })
     }
 

@@ -86,7 +86,7 @@ public struct Layer: Codable, Hashable, Identifiable, Sendable {
     public var appearance: Layer { var l = self; l.x = 0; l.y = 0; l.visible = true; return l }
 }
 
-public enum BackgroundStyle: Codable, Hashable, Sendable {
+public enum FaceBackground: Codable, Hashable, Sendable {
     case solid(RGB)
     case gradient(RGB, RGB)
     /// Foto salvata accanto al progetto.
@@ -99,7 +99,7 @@ public struct FaceProject: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var width: Int, height: Int
-    public var background: BackgroundStyle
+    public var background: FaceBackground
     /// Ordine di disegno dell'anteprima, dal basso verso l'alto.
     public var layers: [Layer]
     public var weekdayLabels: [String]
@@ -107,7 +107,7 @@ public struct FaceProject: Codable, Hashable, Identifiable, Sendable {
     public static let italianDays = ["DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB"]
     public static let englishDays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 
-    public init(id: String, name: String, width: Int, height: Int, background: BackgroundStyle, layers: [Layer],
+    public init(id: String, name: String, width: Int, height: Int, background: FaceBackground, layers: [Layer],
                 weekdayLabels: [String] = FaceProject.italianDays) {
         self.id = id; self.name = name; self.width = width; self.height = height
         self.background = background; self.layers = layers; self.weekdayLabels = weekdayLabels
@@ -158,7 +158,7 @@ public enum Template: String, CaseIterable, Sendable {
     /// Progettati su 466×466, poi adattati allo schermo e centrati in base ai font reali.
     public func project(id: String, width: Int, height: Int, renderer: GlyphRenderer) -> FaceProject {
         let coral = RGB(255, 107, 74), ice = RGB(150, 220, 255), lime = RGB(198, 255, 77), grey = RGB(170, 176, 186)
-        let background: BackgroundStyle
+        let background: FaceBackground
         let layers: [Layer] // qui x è il centro orizzontale
         switch self {
         case .digital:
