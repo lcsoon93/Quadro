@@ -1,0 +1,32 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test del formato e del protocollo
+        run: swift test --package-path FaceKit
+      - name: Genera il progetto Xcode
+        run: brew install xcodegen && xcodegen generate
+      - name: Compila l'app (senza firma)
+        run: |
+          set -o pipefail
+          xcodebuild -project Quadro.xcodeproj -scheme Quadro -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -150
+      - name: Crea il file .ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Quadro.app Payload/
+          zip -qr Quadro-non-firmata.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Quadro-ipa
+          path: Quadro-non-firmata.ipa
