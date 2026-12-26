@@ -1,14 +1,25 @@
 import FaceKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct WatchView: View {
     @EnvironmentObject private var watch: WatchManager
+    @EnvironmentObject private var store: ProjectStore
+    @State private var importing = false
+    @State private var importResult: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 WatchConnection()
                 if let c = watch.config {
+                    Section {
+                        LabeledContent("Quadrante", value: currentFace(c))
+                        Button { importing = true } label: { Label("Importa il file originale", systemImage: "square.and.arrow.down") }
+                        if let importResult { Text(importResult).font(.subheadline) }
+                    } header: { Text("Quadrante attuale") } footer: {
+                        Text("L'orologio comunica solo il numero del quadrante, non il suo contenuto. Per modificare l'originale serve il suo file .bin.")
+                    }
                     Section("Quadranti supportati") {
                         LabeledContent("Schermo", value: "\(c.width) × \(c.height)")
                         LabeledContent("Peso massimo", value: "\(c.maxSize / 1024) KB")
@@ -25,6 +36,20 @@ struct WatchView: View {
                 }
             }
             .navigationTitle("Orologio")
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+                do {
+                    let p = try store.importFace(from: result.get())
+                    importResult = "«\(p.name)» importato: lo trovi nella scheda Quadranti."
+                } catch { importResult = error.message }
+            }
+        }
+    }
+
+    private func currentFace(_ c: DialConfig) -> String {
+        switch c.currentFace {
+        case .catalog(let n): return "Catalogo n. \(n)"
+        case .custom: return "Personalizzato"
+        case .unknown: return "Non indicato"
         }
     }
 }

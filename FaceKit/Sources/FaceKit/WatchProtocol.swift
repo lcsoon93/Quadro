@@ -25,10 +25,23 @@ public struct DialConfig: Equatable, Codable, Sendable {
     }
 
     public init?(packet p: [UInt8]) {
-        guard p.count >= 16, p[0] == 0x26, p[1] == 0x01 else { return nil }
+        guard p.count >= 15, p[0] == 0x26, p[1] == 0x01 else { return nil }
+        // Alcuni modelli rispondono con 15 byte, senza livello di compatibilità: formato 1.
+        let level = p.count > 15 ? Int(p[15]) : 1
         self.init(dialNumber: p.be32(2), width: p.be16(6), height: p.be16(8), screenType: Int(p[10]),
-                  maxSize: p.be32(11), formatVersion: p[15] == 0 || p[15] == 0xFF ? 1 : Int(p[15]))
+                  maxSize: p.be32(11), formatVersion: level == 0 || level == 0xFF ? 1 : level)
         guard (100...1024).contains(width), (100...1024).contains(height), maxSize > 0 else { return nil }
+    }
+
+    public enum CurrentFace: Equatable, Sendable { case catalog(Int), custom, unknown }
+
+    /// Quale quadrante scaricato risulta sull'orologio. Se ne può leggere solo il numero, non il contenuto.
+    public var currentFace: CurrentFace {
+        switch dialNumber {
+        case 0xFFFF_FFFE: return .custom
+        case 0, 0xFFFF_FFFF: return .unknown
+        default: return .catalog(dialNumber)
+        }
     }
 
     public var isFormatSupported: Bool { (1...4).contains(formatVersion) }

@@ -163,6 +163,9 @@ final class ProtocolTests: XCTestCase {
         let c = DialConfig(packet: [0x26, 1, 0, 0xF4, 0x37, 0x89, 1, 0x40, 1, 0x7C, 1, 0, 0x10, 0, 0, 2, 1, 0, 0, 0])
         XCTAssertEqual(c, DialConfig(dialNumber: 0x00F4_3789, width: 320, height: 380, screenType: 1, maxSize: 1_048_576, formatVersion: 2))
         XCTAssertNil(DialConfig(packet: [0x26, 2]))
+        XCTAssertEqual(c?.currentFace, .catalog(0x00F4_3789))
+        let short = DialConfig(packet: [0x26, 1, 0xFF, 0xFF, 0xFF, 0xFE, 1, 0x40, 1, 0x7C, 1, 0, 0x10, 0, 0])
+        XCTAssertEqual(short?.formatVersion, 1); XCTAssertEqual(short?.currentFace, .custom)
     }
 
     /// Orologio simulato: conferma ogni 4 KB e controlla di aver ricevuto tutto.
