@@ -1,5 +1,5 @@
 // Collegamento Web Bluetooth con l'orologio.
-import { parseConfig, uploadFace } from "./facekit.js?v=2";
+import { parseConfig, uploadFace } from "./facekit.js?v=3";
 
 const uuid = n => `0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;
 const S = { command: uuid(0x55ff), data: uuid(0x56ff) };
