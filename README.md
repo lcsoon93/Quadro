@@ -4,7 +4,7 @@ App iOS per creare e modificare i quadranti degli orologi compatibili con GloryF
 
 Sviluppata per lo smartwatch **S10** (FCC ID `2BEQO-S10`, firmware `V009545`).
 
-> **Stato: prima versione, non ancora provata su un S10.** Formato e protocollo sono coperti da test automatici, ma derivano da ricerche fatte su altri modelli della stessa famiglia. Vedi [Cosa è verificato](#cosa-è-verificato).
+> **Stato: la versione web funziona su un S10; l'app iOS non è ancora stata provata.** Formato e protocollo sono coperti da test automatici, ma derivano da ricerche fatte su altri modelli della stessa famiglia. Vedi [Cosa è verificato](#cosa-è-verificato).
 
 ## Versione web (senza installare nulla)
 
@@ -52,8 +52,8 @@ Ogni push compila l'app su GitHub. In *Actions*, apri l'ultima esecuzione e scar
 | Sequenza di invio, conferme, ritrasmissione | Test automatici con orologio simulato |
 | Ora, data, giorno, AM/PM e invio su hardware reale | Riportato funzionante da altri su un UAUE T60 (320×380, formato 2) |
 | Collegamento e lettura della configurazione su un S10 | Funziona (versione web) |
-| Invio di un quadrante a un S10 | **Da provare** |
-| Lancette, secondi, passi, battito, batteria, calorie | Previsti dal formato, **da provare** |
+| Invio a un S10; ora, data, giorno, battito, batteria e passi visibili | Funziona (versione web, 27/12/2026) |
+| Lancette, secondi, calorie | Previsti dal formato, **da provare** |
 
 ## Sicurezza
 

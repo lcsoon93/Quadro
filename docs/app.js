@@ -1,6 +1,6 @@
-import { decodeFace } from "./facekit.js?v=1";
-import * as D from "./design.js?v=1";
-import { Watch } from "./watch.js?v=1";
+import { decodeFace } from "./facekit.js?v=2";
+import * as D from "./design.js?v=2";
+import { Watch } from "./watch.js?v=2";
 
 const $ = s => document.querySelector(s);
 function el(tag, props = {}, ...kids) {
@@ -127,6 +127,7 @@ function add(kind) {
   const side = Math.min(p.width, p.height), o = { y: Math.round(p.height / 2), size: Math.round(side * (kind === "hands" ? .36 : kind === "time" ? .2 : .1)) };
   if (kind === "hands") o.accent = "#ff6b4a";
   if (kind === "text") o.text = "Testo";
+  if (D.KINDS[kind].icons) o.icon = D.KINDS[kind].icons[0];
   const l = D.layer(kind, o);
   p.layers.push(l); D.centerLayer(p, l, res.base); D.clampLayer(p, l, res.base); selected = l.id; changed(true);
 }
@@ -136,7 +137,7 @@ function inspector(l) {
   const range = l.kind === "hands" ? [40, Math.min(200, side / 2)] : l.kind === "time" ? [24, side * .4] : [14, side * .25];
   const sizeText = el("span", {}, `Grandezza ${l.size}`);
   const nudge = (t, name, x, y) => el("button", { "aria-label": name, onclick: () => { l.x += x; l.y += y; fit(); changed(); } }, t);
-  const hand = l.kind === "hands", imp = l.kind === "imported";
+  const hand = l.kind === "hands", imp = l.kind === "imported", icons = D.KINDS[l.kind]?.icons;
   return el("section", {}, el("h2", {}, D.layerName(l)),
     l.kind === "text" && row("Testo", el("input", { type: "text", value: l.text, maxLength: 24, oninput: e => { l.text = e.target.value; fit(); changed(); } })),
     !imp && el("label", { className: "row" }, sizeText, el("input", { type: "range", min: range[0], max: Math.floor(range[1]), value: l.size, oninput: e => { l.size = +e.target.value; sizeText.textContent = `Grandezza ${l.size}`; fit(); changed(); } })),
@@ -145,6 +146,9 @@ function inspector(l) {
     !imp && !hand && select("Carattere", Object.fromEntries(Object.entries(D.FONTS).map(([k, v]) => [k, v[0]])), l.font, v => { l.font = v; fit(); }),
     !imp && !hand && select("Spessore", { 300: "Sottile", 500: "Normale", 700: "Grassetto", 900: "Nero" }, l.weight, v => { l.weight = +v; fit(); }),
     l.kind === "time" && check("Minuti sotto le ore", !!l.stacked, v => { l.stacked = v; fit(); }),
+    icons && select("Icona", { "": "Nessuna", ...Object.fromEntries(icons.map(i => [i, D.ICONS[i] || i])) }, l.icon || "", v => D.setIcon(p, l, res.base, () => { l.icon = v; })),
+    icons && l.icon?.startsWith("v:") && color("Colore icona", () => l.accent, v => { l.accent = v; }),
+    icons && l.icon && check("Icona sotto il numero", !!l.iconBelow, v => D.setIcon(p, l, res.base, () => { l.iconBelow = v; })),
     l.kind === "date" && check("Prima il mese", !!l.monthFirst, v => { l.monthFirst = v; }),
     imp && check("Ricolora", !!l.tint, v => { l.tint = v ? "#ffa03c" : ""; }),
     imp && l.tint && color("Colore", () => l.tint, v => { l.tint = v; }),
@@ -156,11 +160,12 @@ function inspector(l) {
 
 function backgroundPanel() {
   const b = p.background, original = res.base?.blocks.some(k => k.type === 17);
-  const kinds = { solid: "Tinta", gradient: "Sfumatura", photo: "Foto", ...(original ? { original: "Originale" } : {}) };
+  const kinds = { solid: "Tinta", gradient: "Sfumatura", titanium: "Titanio", photo: "Foto", ...(original ? { original: "Originale" } : {}) };
   return [el("section", {}, el("h2", {}, "Sfondo"),
-    el("div", { className: "chips" }, Object.entries(kinds).map(([k, t]) => el("button", { "aria-pressed": String(b.kind === k), onclick: () => { b.kind = k; changed(true); if (k === "photo" && !res.photo) $("#photoInput").click(); } }, t))),
+    el("div", { className: "chips" }, Object.entries(kinds).map(([k, t]) => el("button", { "aria-pressed": String(b.kind === k), onclick: () => { b.kind = k; if (k === "titanium") { b.a = "#f03a2a"; b.b = "#77736c"; } changed(true); if (k === "photo" && !res.photo) $("#photoInput").click(); } }, t))),
     b.kind === "solid" && color("Colore", () => b.a, v => { b.a = v; }),
     b.kind === "gradient" && [color("In alto", () => b.a, v => { b.a = v; }), color("In basso", () => b.b, v => { b.b = v; })],
+    b.kind === "titanium" && [color("Dettagli", () => b.a, v => { b.a = v; }), color("Metallo", () => b.b, v => { b.b = v; })],
     b.kind === "photo" && [row("Scurisci", el("input", { type: "range", min: 0, max: 80, value: b.dim || 0, oninput: e => { b.dim = +e.target.value; changed(); } })),
       btn(res.photo ? "Cambia foto" : "Scegli una foto", () => $("#photoInput").click(), "second")])];
 }

@@ -1,5 +1,7 @@
 // Progetti, disegno degli elementi e creazione del file.
-import { encodeFace, isHand, NAMES } from "./facekit.js?v=1";
+import { encodeFace, isHand, NAMES } from "./facekit.js?v=2";
+import { techWidth, techDraw, techCan, drawIcon, ICONS } from "./tech.js?v=2";
+export { ICONS };
 
 export const DAYS = { it: ["DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB"], en: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] };
 const STRIP = ["-", ".", "/", ..."0123456789", ":"];
@@ -7,12 +9,13 @@ export const KINDS = {
   time: { name: "Ora", types: [7, 57, 58, 59, 60] }, seconds: { name: "Secondi", types: [61, 62], trial: true },
   weekday: { name: "Giorno", types: [15] }, date: { name: "Data", types: [14, 63, 64, 65, 66] },
   hands: { name: "Lancette", types: [1, 2, 3], trial: true }, text: { name: "Testo", types: [] },
-  steps: { name: "Passi", types: [25], digits: 5, trial: true }, heart: { name: "Battito", types: [19], digits: 3, trial: true },
-  battery: { name: "Batteria", types: [33], digits: 3, trial: true }, calories: { name: "Calorie", types: [30], digits: 4, trial: true },
+  steps: { name: "Passi", types: [25], digits: 5, icons: ["👣", "👟", "🏃", "v:steps"] }, heart: { name: "Battito", types: [19], digits: 3, icons: ["❤️", "💓", "💙", "v:heart"] },
+  battery: { name: "Batteria", types: [33], digits: 3, icons: ["🔋", "⚡️", "v:battery"] }, calories: { name: "Calorie", types: [30], digits: 4, icons: ["🔥", "🍎", "v:flame"], trial: true },
 };
 export const FONTS = {
   rounded: ["Arrotondato", "ui-rounded, 'SF Pro Rounded', system-ui, sans-serif"], standard: ["Standard", "system-ui, sans-serif"],
   condensed: ["Stretto", "'Avenir Next Condensed', 'Arial Narrow', sans-serif"], serif: ["Con grazie", "ui-serif, 'New York', Georgia, serif"],
+  tech: ["Tecnico", "system-ui, sans-serif"],
   mono: ["Monospazio", "ui-monospace, Menlo, monospace"],
 };
 export const layerName = l => l.kind === "imported" ? NAMES[l.type] || `Elemento ${l.type}` : l.kind === "text" ? `“${l.text}”` : KINDS[l.kind].name;
@@ -38,15 +41,31 @@ function fontFor(l) {
   }
   return fontCache.get(key);
 }
-function cell(l, texts) { measure.font = fontFor(l).css; const w = Math.ceil(Math.max(...texts.map(t => measure.measureText(t).width))) + 2; return Math.max(4, w + w % 2); }
+const useTech = (l, texts) => l.font === "tech" && texts.every(techCan);
+function cell(l, texts) {
+  if (useTech(l, texts)) { const w = Math.ceil(Math.max(...texts.map(t => techWidth(t, l.size * .82, l.weight)))) + 2; return Math.max(4, w + w % 2); }
+  measure.font = fontFor(l).css; const w = Math.ceil(Math.max(...texts.map(t => measure.measureText(t).width))) + 2; return Math.max(4, w + w % 2); }
 function glyphs(l, texts, w, color) {
-  const f = fontFor(l);
+  const f = fontFor(l), tech = useTech(l, texts);
   return texts.map(t => {
     const c = canvas(w, l.size), g = context(c);
+    if (tech) { techDraw(g, t, w / 2, l.size * .09, l.size * .82, l.weight, color); return c; }
     g.font = f.css; g.textAlign = "center"; g.fillStyle = color;
     g.fillText(t, w / 2, (l.size + f.cap) / 2);
     return c;
   });
+}
+
+/** Emoji intera dentro una cella alta `size`: con le misure del testo verrebbe tagliata sopra e sotto. */
+const isEmoji = t => /\p{Extended_Pictographic}/u.test(t);
+function emoji(text, size, l) {
+  const css = px => `${l.weight} ${px}px ${FONTS[l.font][1]}`;
+  measure.font = css(100);
+  const m = measure.measureText(text), px = size * .94 * 100 / (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent), k = px / 100;
+  const w = Math.ceil(Math.max(m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) * k) + 2, c = canvas(w + w % 2, size), g = context(c);
+  g.font = css(px); g.fillStyle = l.color; g.textAlign = "center";
+  g.fillText(text, c.width / 2, (size + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * k) / 2);
+  return c;
 }
 
 // ---- Elementi → blocchi (le immagini sono canvas con trasparenza) ---------
@@ -84,7 +103,7 @@ function makeBlocks(p, l, base) {
     };
     return [hand(1, Math.round(n * .62), Math.round(n * .1), 12, l.color), hand(2, n, Math.round(n * .1), 8, l.color), hand(3, n, Math.round(n * .2), 4, l.accent)];
   }
-  if (l.kind === "text") { const t = l.text || " "; return [{ type: 0, x: 0, y: 0, frames: glyphs(l, [t], cell(l, [t]), l.color) }]; }
+  if (l.kind === "text") { const t = l.text || " "; if (isEmoji(t)) return [{ type: 0, x: 0, y: 0, frames: [emoji(t, l.size, l)] }]; return [{ type: 0, x: 0, y: 0, frames: glyphs(l, [t], cell(l, [t]), l.color) }]; }
   if (l.kind === "weekday") { const d = DAYS[p.days], f = glyphs(l, d, cell(l, d), l.color); return [{ type: 15, x: 0, y: 0, frames: [...f, ...f] }]; }
   const w = cell(l, STRIP.slice(3, 13)), strip = c => glyphs(l, STRIP, w, c), one = strip(l.color), at = (type, x, y, frames) => ({ type, x, y, frames });
   if (l.kind === "time") {
@@ -98,10 +117,26 @@ function makeBlocks(p, l, base) {
     const s = cell(l, ["/"]), second = w * 2 + s, d = l.monthFirst ? second : 0, m = l.monthFirst ? 0 : second;
     return [at(65, d, 0, one), at(66, d + w, 0, one), at(14, w * 2, 0, glyphs(l, ["/"], s, l.color)), at(63, m, 0, one), at(64, m + w, 0, one)];
   }
-  return [at(KINDS[l.kind].types[0], 0, 0, one)];
+  const number = at(KINDS[l.kind].types[0], 0, 0, one);
+  if (!l.icon) return [number];
+  // L'icona è centrata sul numero e si muove insieme a lui; nel file finisce nello sfondo.
+  let c;
+  if (l.icon.startsWith("v:")) { const n = Math.round(l.size * .84); c = canvas(n + n % 2, n); drawIcon(context(c), l.icon, c.width, n, l.accent); }
+  else c = emoji(l.icon, Math.round(l.size * 1.1), l);
+  const nw = w * KINDS[l.kind].digits, W = Math.max(nw, c.width), gap = Math.round(l.size * .1);
+  number.x = Math.round((W - nw) / 2); number.y = l.iconBelow ? 0 : c.height + gap;
+  return [at(0, Math.round((W - c.width) / 2), l.iconBelow ? l.size + gap : 0, [c]), number];
 }
 
 const COUNT = { 4: 2, 5: 2, 6: 2, 11: 2, 13: 2, 19: 3, 21: 3, 25: 5, 27: 4, 30: 4, 33: 3, 47: 5 };
+/** Numeri che l'S10 mostra senza zeri iniziali e centrati nel loro spazio (visto su un orologio reale). */
+const CENTERED = new Set([19, 25, 30, 33]);
+/** Punto fermo del numero quando si aggiunge o toglie l'icona. */
+export function setIcon(p, l, base, change) {
+  const pos = () => { const b = relativeBlocks(p, l, base).find(b => b.type); return [l.x + b.x, l.y + b.y]; };
+  const [x, y] = pos(); change();
+  const [nx, ny] = pos(); l.x += x - nx; l.y += y - ny; clampLayer(p, l, base);
+}
 /** Riquadro dell'elemento rispetto a x/y; per le lancette x/y è il centro. */
 export function box(p, l, base) {
   const b = relativeBlocks(p, l, base);
@@ -121,12 +156,12 @@ export function sample(date) {
 const FIXED = { h: 10, m: 8, s: 36, d: 26, mo: 12, y: 2026, wd: 6, steps: 6421, heart: 72, batt: 85, cal: 312 };
 function indices(b, s) {
   const last = b.frames.length - 1, zero = b.frames.length === 14 ? 3 : 0, cap = i => Math.max(0, Math.min(last, i));
-  const num = (v, n) => [...String(v).padStart(n, "0").slice(-n)].map(c => cap(+c + zero)), dig = (v, k) => [cap(Math.floor(v / k) % 10 + zero)];
+  const num = (v, n) => [...String(v).padStart(n, "0")].map(c => cap(+c + zero)), dig = (v, k) => [cap(Math.floor(v / k) % 10 + zero)];
   switch (b.type) {
     case 4: return num(s.h, 2); case 5: return num(s.m, 2); case 6: return num(s.s, 2); case 11: return num(s.mo, 2); case 12: return [cap(s.mo - 1)];
     case 13: return num(s.d, 2); case 15: return [cap(s.wd + (last >= 13 ? 7 : 0))]; case 16: return [cap((s.h < 12 ? 0 : 1) + (last >= 3 ? 2 : 0))];
     case 8: return [cap(Math.floor(last * s.batt / 100))];
-    case 19: return num(s.heart, 3); case 25: return num(s.steps, 5); case 30: return num(s.cal, 4); case 33: return num(s.batt, 3);
+    case 19: return num(s.heart, 0); case 25: return num(s.steps, 0); case 30: return num(s.cal, 0); case 33: return num(s.batt, 0);
     case 21: return num(21, 3); case 27: return num(s.y, 4); case 47: return num(470, 5);
     case 57: return dig(s.h, 10); case 58: return dig(s.h, 1); case 59: return dig(s.m, 10); case 60: return dig(s.m, 1); case 61: return dig(s.s, 10); case 62: return dig(s.s, 1);
     case 63: return dig(s.mo, 10); case 64: return dig(s.mo, 1); case 65: return dig(s.d, 10); case 66: return dig(s.d, 1);
@@ -136,22 +171,63 @@ function indices(b, s) {
   if (b.type >= 43 && b.type <= 46) return dig(s.cal, 10 ** (46 - b.type));
   return [0];
 }
-function drawLayer(g, p, l, base, s) {
+function drawLayer(g, p, l, base, s, staticOnly = false) {
   for (const b of relativeBlocks(p, l, base)) {
+    if (staticOnly && b.type) continue;
     if (isHand(b.type)) {
       const deg = b.type === 1 ? (s.h % 12 + s.m / 60) * 30 : b.type === 2 ? s.m * 6 : s.s * 6;
       g.save(); g.translate(l.x, l.y); g.rotate(deg * Math.PI / 180); g.drawImage(b.frames[0], -b.hand[2] / 2, -b.hand[1]); g.restore();
       continue;
     }
+    const shown = indices(b, s);
     let x = l.x + b.x;
-    for (const i of indices(b, s)) { g.drawImage(b.frames[i], x, l.y + b.y); x += b.frames[i].width; }
+    if (CENTERED.has(b.type)) x += Math.round((COUNT[b.type] - shown.length) * b.frames[0].width / 2);
+    for (const i of shown) { g.drawImage(b.frames[i], x, l.y + b.y); x += b.frames[i].width; }
   }
+}
+/**
+ * Lo schermo ha 32/64 livelli per colore: senza correzione una sfumatura mostra fasce larghe.
+ * L'errore di ogni riga passa alla successiva; le righe restano uniformi, quindi il file non cresce.
+ */
+function drawGradient(g, W, H, from, to, top0 = 0) {
+  const err = [0, .33, -.33], a = rgb(from), b = rgb(to);
+  for (let y = 0; y < H; y++) {
+    const c = [0, 1, 2].map(k => {
+      const top = k === 1 ? 63 : 31, want = (a[k] + (b[k] - a[k]) * y / Math.max(1, H - 1)) * top / 255 + err[k];
+      const level = Math.max(0, Math.min(top, Math.round(want)));
+      err[k] = Math.max(-.5, Math.min(.5, want - level));
+      return Math.round(level * 255 / top);
+    });
+    g.fillStyle = `rgb(${c})`; g.fillRect(0, top0 + y, W, 1);
+  }
+}
+const shade = (hex, k) => "#" + rgb(hex).map(v => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, "0")).join("");
+/** Fondo ispirato a una ghiera sportiva in titanio: tacche, triangoli, doppi segni e piastra smussata. */
+function drawTitanium(g, W, H, accent, metal) {
+  drawGradient(g, W, H, "#0b1019", "#020304");
+  g.save(); g.scale(W / 360, H / 360);
+  for (let i = 0; i < 60; i++) {
+    if (Math.min(i % 15, 15 - i % 15) < 2) continue;              // spazio per i quattro segni rossi
+    const five = i % 5 === 0;
+    g.save(); g.translate(180, 180); g.rotate(i * Math.PI / 30);
+    g.fillStyle = five ? "#e8eaee" : shade(metal, .9); g.fillRect(five ? -2 : -1, -174, five ? 4 : 2, five ? 14 : 8); g.restore();
+  }
+  g.fillStyle = g.strokeStyle = accent;
+  g.beginPath(); g.moveTo(180, 8); g.lineTo(191, 27); g.lineTo(169, 27); g.closePath(); g.fill();
+  g.lineWidth = 3; g.lineJoin = "miter"; g.beginPath(); g.moveTo(180, 350); g.lineTo(189, 335); g.lineTo(171, 335); g.closePath(); g.stroke();
+  for (const x of [6, 336]) { g.fillRect(x, 172, 18, 4); g.fillRect(x, 184, 18, 4); }
+  const plate = (o = 0) => { g.beginPath(); [[58, 106], [302, 106], [326, 130], [326, 194], [302, 218], [58, 218], [34, 194], [34, 130]].forEach(([x, y]) => g.lineTo(x + Math.sign(180 - x) * o, y + Math.sign(162 - y) * o)); g.closePath(); };
+  g.save(); plate(); g.clip(); drawGradient(g, 360, 113, shade(metal, .78), shade(metal, .3), 106); g.restore();
+  g.lineWidth = 2; g.strokeStyle = shade(metal, 1.45); plate(1); g.stroke();
+  g.fillStyle = accent; for (const y of [105, 215]) g.fillRect(150, y, 60, 4);
+  g.restore();
 }
 function drawBackground(g, p, res) {
   const b = p.background, W = p.width, H = p.height;
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   if (b.kind === "solid") { g.fillStyle = b.a; g.fillRect(0, 0, W, H); }
-  if (b.kind === "gradient") { const k = g.createLinearGradient(0, 0, 0, H); k.addColorStop(0, b.a); k.addColorStop(1, b.b); g.fillStyle = k; g.fillRect(0, 0, W, H); }
+  if (b.kind === "gradient") drawGradient(g, W, H, b.a, b.b);
+  if (b.kind === "titanium") drawTitanium(g, W, H, b.a, b.b);
   if (b.kind === "photo" && res.photo) {
     const i = res.photo, k = Math.max(W / i.width, H / i.height), w = i.width * k, h = i.height * k;
     g.drawImage(i, (W - w) / 2, (H - h) / 2, w, h);
@@ -192,7 +268,7 @@ export function buildFile(p, res, version, max) {
   for (const l of layers) {
     const k = box(p, l, res.base);
     if (!k.hand && (l.x < 0 || l.y < 0 || l.x + k.w > p.width || l.y + k.h > p.height)) throw new Error(`${layerName(l)} esce dallo schermo: spostalo o rimpiccioliscilo.`);
-    if (l.kind === "text") drawLayer(g, p, l, res.base, FIXED);
+    drawLayer(g, p, l, res.base, FIXED, true);
   }
   render(full, p, res);
   const bg = pixels(bgc), n = p.width * p.height, avg = [0, 1, 2].map(k => { let t = 0; for (let i = 0; i < n; i++) t += bg.rgba[i * 4 + k]; return t / n; });
@@ -200,7 +276,8 @@ export function buildFile(p, res, version, max) {
   // 1. qualità piena  2. immagini uguali condivise  3-4. anche anteprima ridotta a 1/2 e 1/3
   for (let step = 1; step <= 4; step++) {
     const share = step > 1, div = Math.max(1, step - 1), blocks = [];
-    for (const l of layers) if (l.kind !== "text") for (const b of relativeBlocks(p, l, res.base)) {
+    for (const l of layers) for (const b of relativeBlocks(p, l, res.base)) {
+      if (!b.type) continue;                         // testi e icone sono già nello sfondo
       const x = l.x + b.x, y = l.y + b.y, flat = share || isHand(b.type);
       const under = flat ? () => avg : (i, j) => { const o = (Math.min(p.height - 1, y + j) * p.width + Math.min(p.width - 1, x + i)) * 4; return [bg.rgba[o], bg.rgba[o + 1], bg.rgba[o + 2]]; };
       const done = new Map(), frames = b.frames.map(f => { if (!done.has(f)) done.set(f, b.opaqueBlack ? pixels(f) : flatten(f, under)); return done.get(f); });
@@ -219,6 +296,11 @@ export function buildFile(p, res, version, max) {
 // ---- Modelli -----------------------------------------------------------
 /** Pensati per 360×360; qui x è il centro dell'elemento. */
 const TEMPLATES = {
+  Titanio: () => [{ kind: "titanium", a: "#f03a2a", b: "#77736c" }, [
+    layer("weekday", { x: 126, y: 58, size: 30, color: "#f03a2a", font: "tech" }), layer("date", { x: 223, y: 58, size: 30, font: "tech" }),
+    layer("time", { x: 180, y: 118, size: 88, font: "tech", weight: 900, accent: "#f03a2a" }),
+    layer("heart", { x: 98, y: 231, size: 32, font: "tech", icon: "v:heart", accent: "#f03a2a" }), layer("battery", { x: 262, y: 231, size: 32, font: "tech", icon: "v:battery", accent: "#f03a2a" }),
+    layer("steps", { x: 180, y: 262, size: 32, font: "tech", icon: "v:steps", accent: "#f03a2a" })]],
   Digitale: () => [{ kind: "gradient", a: "#0a182c", b: "#083c4a" }, [
     layer("time", { x: 180, y: 128, size: 78, accent: "#96dcff" }), layer("weekday", { x: 116, y: 222, size: 28, color: "#96dcff", weight: 500 }), layer("date", { x: 222, y: 222, size: 28, weight: 500 })]],
   Impilato: () => [{ kind: "solid", a: "#000000", b: "#000000" }, [
