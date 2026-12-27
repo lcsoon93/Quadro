@@ -6,6 +6,14 @@ Sviluppata per lo smartwatch **S10** (FCC ID `2BEQO-S10`, firmware `V009545`).
 
 > **Stato: prima versione, non ancora provata su un S10.** Formato e protocollo sono coperti da test automatici, ma derivano da ricerche fatte su altri modelli della stessa famiglia. Vedi [Cosa è verificato](#cosa-è-verificato).
 
+## Versione web (senza installare nulla)
+
+Apri `https://lcsoon93.github.io/Quadro/docs/` in **Bluefy** su iPhone: crea, modifica e invia i quadranti dal browser. Il codice è in `docs/`. In un altro browser l'editor funziona, l'invio no.
+
+## Dati letti da un S10
+
+Firmware `RH281LKAMV009545`, schermo 360 × 360, massimo 1 MB, formato 2, servizi `55FF` e `56FF` presenti.
+
 ## Cosa fa
 
 - Quattro modelli di partenza: Digitale, Impilato, Analogico, Sport
@@ -43,7 +51,8 @@ Ogni push compila l'app su GitHub. In *Actions*, apri l'ultima esecuzione e scar
 | Struttura del file, compressione, checksum | Test automatici con dati generati qui |
 | Sequenza di invio, conferme, ritrasmissione | Test automatici con orologio simulato |
 | Ora, data, giorno, AM/PM e invio su hardware reale | Riportato funzionante da altri su un UAUE T60 (320×380, formato 2) |
-| Qualsiasi cosa su un S10 | **Da provare** |
+| Collegamento e lettura della configurazione su un S10 | Funziona (versione web) |
+| Invio di un quadrante a un S10 | **Da provare** |
 | Lancette, secondi, passi, battito, batteria, calorie | Previsti dal formato, **da provare** |
 
 ## Sicurezza

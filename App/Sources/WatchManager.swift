@@ -32,11 +32,11 @@ final class WatchManager: NSObject, ObservableObject {
     private let commandService = CBUUID(string: WatchProtocol.commandService)
     private let dataService = CBUUID(string: WatchProtocol.dataService)
 
-    /// Schermo dell'ultimo orologio collegato; 466×466 finché non è noto.
+    /// Schermo dell'ultimo orologio collegato; 360×360 (S10) finché non è noto.
     var screenSize: (width: Int, height: Int) {
         if let c = config { return (c.width, c.height) }
         let s = UserDefaults.standard.array(forKey: Self.sizeKey) as? [Int] ?? []
-        return s.count == 2 ? (s[0], s[1]) : (466, 466)
+        return s.count == 2 ? (s[0], s[1]) : (360, 360)
     }
 
     var isUploading: Bool { session != nil }
