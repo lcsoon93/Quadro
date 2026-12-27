@@ -1,5 +1,5 @@
 // Collegamento Web Bluetooth con l'orologio.
-import { parseConfig, uploadFace } from "./facekit.js?v=4";
+import { parseConfig, uploadFace } from "./facekit.js?v=5";
 
 const uuid = n => `0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;
 const S = { command: uuid(0x55ff), data: uuid(0x56ff) };
@@ -71,25 +71,31 @@ export class Watch {
     if (c.properties?.writeWithoutResponse && c.writeValueWithoutResponse) return c.writeValueWithoutResponse(b);
     return c.writeValue(b);
   }
-  async send(file, slow, progress) {
+  async send(file, speed, progress) {
+    const slow = speed === "slow", fast = speed === "fast", began = Date.now();
+    let careful = !fast, count = 0;
     if (!this.connected) throw new Error("Collega prima l'orologio.");
     if (file.length > this.config.max) throw new Error("Il quadrante è troppo grande per l'orologio.");
     this.busy = true; this.#queue = [];
     let lock; try { lock = await navigator.wakeLock?.request("screen"); } catch {}
-    this.note(`Invio di ${file.length} byte${slow ? ", lento" : ""}`);
+    this.note(`Invio di ${file.length} byte${slow ? ", lento" : fast ? ", veloce" : ""}`);
     try {
       await uploadFace(file, {
         command: b => this.#command(b),
         data: async b => {
           if (!this.#device.gatt.connected) throw new Error("L'orologio si è scollegato durante l'invio.");
           await (this.#data.writeValueWithoutResponse ? this.#data.writeValueWithoutResponse(b) : this.#data.writeValue(b));
-          await wait(slow ? 25 : 8);                 // il browser non dice quando la coda è piena
+          // Il browser non dice quando la coda è piena: in modalità veloce si fa una pausa ogni 6 pacchetti,
+          // e si torna a una per pacchetto appena l'orologio segnala una perdita.
+          if (careful || ++count % 6 === 0) await wait(slow ? 25 : 8);
         },
-        next: ms => this.#next(ms),
-        peek: () => { const i = this.#queue.findIndex(b => b[1] === 3 && b[2] === 3); return i < 0 ? null : this.#queue.splice(i, 1)[0]; },
+        next: async ms => { const r = await this.#next(ms); if (r[1] === 3 && r[2] === 3) careful = true; return r; },
+        peek: () => { const i = this.#queue.findIndex(b => b[1] === 3 && b[2] === 3); if (i < 0) return null; careful = true; return this.#queue.splice(i, 1)[0]; },
         wait, progress,
       }, slow ? 100 : 180);
-      this.note("Invio riuscito");
+      const seconds = Math.round((Date.now() - began) / 1000);
+      this.note(`Invio riuscito in ${seconds} secondi`);
+      return seconds;
     } catch (e) { this.note(`Invio fallito: ${e.message}`); throw e; }
     finally { this.busy = false; try { await lock?.release(); } catch {} this.changed(); }
   }

@@ -1,6 +1,6 @@
 // Progetti, disegno degli elementi e creazione del file.
-import { encodeFace, isHand, NAMES } from "./facekit.js?v=4";
-import { techWidth, techDraw, techCan, drawIcon, ICONS } from "./tech.js?v=4";
+import { encodeFace, isHand, NAMES } from "./facekit.js?v=5";
+import { techWidth, techDraw, techCan, drawIcon, ICONS } from "./tech.js?v=5";
 export { ICONS };
 
 export const DAYS = { it: ["DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB"], en: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] };
@@ -277,7 +277,8 @@ function flatten(c, under) {
   }
   return { w: f.w, h: f.h, rgba: out };
 }
-export function buildFile(p, res, version, max) {
+/** `compact`: le immagini uguali vengono scritte una volta sola (file più piccolo, invio più rapido). */
+export function buildFile(p, res, version, max, compact = false) {
   const bgc = canvas(p.width, p.height), g = context(bgc), full = canvas(p.width, p.height);
   drawBackground(g, p, res);
   const layers = drawOrder(p);
@@ -287,18 +288,23 @@ export function buildFile(p, res, version, max) {
     drawLayer(g, p, l, res.base, FIXED, true);
   }
   render(full, p, res);
-  const bg = pixels(bgc), n = p.width * p.height, avg = [0, 1, 2].map(k => { let t = 0; for (let i = 0; i < n; i++) t += bg.rgba[i * 4 + k]; return t / n; });
+  const bg = pixels(bgc);
+  const average = (x0, y0, w, h) => {
+    const t = [0, 0, 0]; let n = 0;
+    for (let y = Math.max(0, y0); y < Math.min(p.height, y0 + h); y++) for (let x = Math.max(0, x0); x < Math.min(p.width, x0 + w); x++, n++) for (let k = 0; k < 3; k++) t[k] += bg.rgba[(y * p.width + x) * 4 + k];
+    return t.map(v => v / Math.max(1, n));
+  };
   let size = 0;
   // 1. qualità piena  2. immagini uguali condivise  3-4. anche anteprima ridotta a 1/2 e 1/3
-  for (let step = 1; step <= 4; step++) {
+  for (let step = compact ? 2 : 1; step <= 4; step++) {
     const share = step > 1, div = Math.max(1, step - 1), blocks = [];
-    for (const l of layers) for (const b of relativeBlocks(p, l, res.base)) {
+    for (const l of layers) { const k = box(p, l, res.base), avg = average(l.x + k.x, l.y + k.y, k.w, k.h); for (const b of relativeBlocks(p, l, res.base)) {
       if (!b.type) continue;                         // testi e icone sono già nello sfondo
       const x = l.x + b.x, y = l.y + b.y, flat = share || isHand(b.type);
       const under = flat ? () => avg : (i, j) => { const o = (Math.min(p.height - 1, y + j) * p.width + Math.min(p.width - 1, x + i)) * 4; return [bg.rgba[o], bg.rgba[o + 1], bg.rgba[o + 2]]; };
       const done = new Map(), frames = b.frames.map(f => { if (!done.has(f)) done.set(f, b.opaqueBlack ? pixels(f) : flatten(f, under)); return done.get(f); });
       blocks.push({ ...b, x, y, frames });
-    }
+    } }
     let thumb = full;
     if (div > 1) { thumb = canvas(2 * Math.floor(p.width / div / 2), Math.floor(p.height / div)); context(thumb).drawImage(full, 0, 0, thumb.width, thumb.height); }
     blocks.push({ type: 17, x: 0, y: 0, frames: [bg] }, { type: 10, x: 0, y: 0, frames: [pixels(thumb)] });

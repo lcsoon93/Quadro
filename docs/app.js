@@ -1,6 +1,6 @@
-import { decodeFace } from "./facekit.js?v=4";
-import * as D from "./design.js?v=4";
-import { Watch } from "./watch.js?v=4";
+import { decodeFace } from "./facekit.js?v=5";
+import * as D from "./design.js?v=5";
+import { Watch } from "./watch.js?v=5";
 
 const $ = s => document.querySelector(s);
 function el(tag, props = {}, ...kids) {
@@ -41,7 +41,7 @@ async function all() {
 }
 
 // ---- Stato -------------------------------------------------------------
-let p, res = {}, selected = null, tab = "layers", sending = null, sent = null, slow = false;
+let p, res = {}, selected = null, tab = "layers", sending = null, sent = null, speed = "normal";
 const watch = new Watch(() => { if (tab === "watch") panel(); });
 const layerNow = () => p.layers.find(l => l.id === selected);
 
@@ -193,7 +193,7 @@ function watchPanel() {
       : sending ? [el("p", { id: "sendText" }, `Invio: ${Math.floor(sending.value * 100)}%`), el("progress", { id: "sendBar", max: 1, value: sending.value }), el("p", { className: "muted" }, "Tieni la pagina aperta e l'orologio vicino.")]
       : [sent && el("p", { className: sent.ok ? "good" : "bad" }, sent.text),
          el("p", { className: "muted" }, "Sostituisce il quadrante scaricato presente ora sull'orologio. Per tornare indietro, rimandane uno ufficiale da GloryFit."),
-         row("Invio lento", el("input", { type: "checkbox", checked: slow, onchange: e => { slow = e.target.checked; } })),
+         row("Velocità", el("select", { onchange: e => { speed = e.target.value; } }, Object.entries({ normal: "Normale", fast: "Veloce (prova)", slow: "Lenta" }).map(([v, t]) => el("option", { value: v, selected: v === speed }, t)))),
          btn(sent?.ok ? "Invia di nuovo" : "Invia all'orologio", send)]));
     out.push(el("section", {}, el("h2", {}, watch.name), el("div", { className: "row" }, "Firmware", el("span", {}, watch.firmware || "–")), el("div", { className: "row" }, "Schermo", el("span", {}, `${c.width} × ${c.height}`)),
       el("div", { className: "row" }, "Formato", el("span", {}, `${c.format}, fino a ${Math.round(c.max / 1024)} KB`)), !sending && btn("Scollega", () => watch.disconnect(), "second")));
@@ -211,9 +211,9 @@ async function send() {
   if (sending) return;
   sent = null; sending = { value: 0 }; panel(); await pause();
   try {
-    const file = D.buildFile(p, res, watch.config.format, watch.config.max);
-    await watch.send(file, slow, v => { sending.value = v; const t = $("#sendText"); if (t) { t.textContent = `Invio: ${Math.floor(v * 100)}%`; $("#sendBar").value = v; } });
-    sent = { ok: true, text: "Inviato. Controlla l'orologio." };
+    const file = D.buildFile(p, res, watch.config.format, watch.config.max, speed === "fast");
+    const seconds = await watch.send(file, speed, v => { sending.value = v; const t = $("#sendText"); if (t) { t.textContent = `Invio: ${Math.floor(v * 100)}%`; $("#sendBar").value = v; } });
+    sent = { ok: true, text: `Inviato in ${seconds} secondi (${Math.round(file.length / 1024)} KB). Controlla l'orologio.` };
   } catch (e) { sent = { ok: false, text: e.message }; }
   sending = null; panel();
 }
@@ -254,4 +254,4 @@ $("#binInput").onchange = guard(async e => {
 const first = (await all())[0];
 try { if (first) await open(first); } catch {}
 if (!p) { p = D.fromTemplate("Digitale"); res = {}; await save(); refresh(); }
-window.quadro = { get project() { return p; }, build: (v = 2) => D.buildFile(p, res, v, 1 << 20), start, D };
+window.quadro = { get project() { return p; }, build: (v = 2, compact = false) => D.buildFile(p, res, v, 1 << 20, compact), start, D };

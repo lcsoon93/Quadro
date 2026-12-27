@@ -164,7 +164,7 @@ export async function uploadFace(file, io, packet = 180) {
   while ((await io.next(30000))[1] !== 0x02);
   let i = 0, block = 0, resends = 0;
   const rewind = r => {
-    if (++resends > 20) throw new Error("Troppi errori di trasmissione. Avvicina l'orologio e riprova con l'invio lento.");
+    if (++resends > 20) throw new Error("Troppi errori di trasmissione. Avvicina l'orologio e riprova con la velocità Lenta.");
     i = Math.min(total - 1, Math.max(0, (r[3] << 8 | r[4]) - 1)); block = Math.floor(i * size / 4096);
   };
   // Restituisce la risposta 26 03 utile; interrompe se l'orologio segnala un errore.
@@ -172,7 +172,7 @@ export async function uploadFace(file, io, packet = 180) {
     for (;;) {
       const r = await io.next(20000);
       if (r[1] !== 0x03) continue;
-      if (r[2] === 1) throw new Error("L'orologio ha scartato il file perché è arrivato incompleto. Riprova con l'invio lento.");
+      if (r[2] === 1) throw new Error("L'orologio ha scartato il file perché è arrivato incompleto. Riprova con la velocità Lenta.");
       if (r[2] === 2) throw new Error("L'orologio dice che il quadrante è troppo grande.");
       return r;
     }
