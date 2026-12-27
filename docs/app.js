@@ -1,6 +1,6 @@
-import { decodeFace } from "./facekit.js?v=3";
-import * as D from "./design.js?v=3";
-import { Watch } from "./watch.js?v=3";
+import { decodeFace } from "./facekit.js?v=4";
+import * as D from "./design.js?v=4";
+import { Watch } from "./watch.js?v=4";
 
 const $ = s => document.querySelector(s);
 function el(tag, props = {}, ...kids) {
@@ -162,11 +162,11 @@ function backgroundPanel() {
   const b = p.background, original = res.base?.blocks.some(k => k.type === 17);
   const kinds = { solid: "Tinta", gradient: "Sfumatura", titanium: "Titanio", elegant: "Anello", photo: "Foto", ...(original ? { original: "Originale" } : {}) };
   return [el("section", {}, el("h2", {}, "Sfondo"),
-    el("div", { className: "chips" }, Object.entries(kinds).map(([k, t]) => el("button", { "aria-pressed": String(b.kind === k), onclick: () => { b.kind = k; if (k === "titanium") { b.a = "#f03a2a"; b.b = "#77736c"; } if (k === "elegant") { b.a = "#dcc49a"; b.b = "#17303a"; } changed(true); if (k === "photo" && !res.photo) $("#photoInput").click(); } }, t))),
+    el("div", { className: "chips" }, Object.entries(kinds).map(([k, t]) => el("button", { "aria-pressed": String(b.kind === k), onclick: () => { b.kind = k; if (k === "titanium") { b.a = "#f03a2a"; b.b = "#77736c"; } if (k === "elegant") { b.a = "#dcc49a"; b.b = "#17303a"; b.c = "#dcc49a"; } changed(true); if (k === "photo" && !res.photo) $("#photoInput").click(); } }, t))),
     b.kind === "solid" && color("Colore", () => b.a, v => { b.a = v; }),
     b.kind === "gradient" && [color("In alto", () => b.a, v => { b.a = v; }), color("In basso", () => b.b, v => { b.b = v; })],
     b.kind === "titanium" && [color("Dettagli", () => b.a, v => { b.a = v; }), color("Metallo", () => b.b, v => { b.b = v; })],
-    b.kind === "elegant" && [color("Anello", () => b.a, v => { b.a = v; }), color("Fondo", () => b.b, v => { b.b = v; })],
+    b.kind === "elegant" && [color("Anello", () => b.a, v => { b.a = v; }), color("Fondo", () => b.b, v => { b.b = v; }), color("Dettagli", () => b.c || b.a, v => { b.c = v; })],
     b.kind === "photo" && [row("Scurisci", el("input", { type: "range", min: 0, max: 80, value: b.dim || 0, oninput: e => { b.dim = +e.target.value; changed(); } })),
       btn(res.photo ? "Cambia foto" : "Scegli una foto", () => $("#photoInput").click(), "second")])];
 }

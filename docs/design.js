@@ -1,6 +1,6 @@
 // Progetti, disegno degli elementi e creazione del file.
-import { encodeFace, isHand, NAMES } from "./facekit.js?v=3";
-import { techWidth, techDraw, techCan, drawIcon, ICONS } from "./tech.js?v=3";
+import { encodeFace, isHand, NAMES } from "./facekit.js?v=4";
+import { techWidth, techDraw, techCan, drawIcon, ICONS } from "./tech.js?v=4";
 export { ICONS };
 
 export const DAYS = { it: ["DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB"], en: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] };
@@ -223,7 +223,7 @@ function drawTitanium(g, W, H, accent, metal) {
   g.restore();
 }
 /** Fondo da abito: anello sottile in metallo satinato, filetto interno e dodici punti discreti. */
-function drawElegant(g, W, H, metal, dial) {
+function drawElegant(g, W, H, metal, dial, accent = metal) {
   drawGradient(g, W, H, shade(dial, 1.15), shade(dial, .3));
   g.save(); g.scale(W / 360, H / 360); g.translate(180, 180);
   g.lineWidth = 6;
@@ -233,8 +233,8 @@ function drawElegant(g, W, H, metal, dial) {
     g.beginPath(); g.arc(0, 0, 172, t, t + .032); g.stroke();
   }
   g.lineWidth = 1.5; g.strokeStyle = shade(metal, .5); g.beginPath(); g.arc(0, 0, 163, 0, 7); g.stroke();
-  for (let i = 0; i < 12; i++) { const t = i * Math.PI / 6; g.fillStyle = shade(metal, i % 3 ? .75 : 1.05); g.beginPath(); g.arc(152 * Math.sin(t), -152 * Math.cos(t), i % 3 ? 1.8 : 3, 0, 7); g.fill(); }
-  g.fillStyle = shade(metal, .7); g.fillRect(-30, 62, 60, 1.5);
+  for (let i = 0; i < 12; i++) { const t = i * Math.PI / 6; g.fillStyle = i ? shade(metal, i % 3 ? .75 : 1.05) : accent; g.beginPath(); g.arc(152 * Math.sin(t), -152 * Math.cos(t), i % 3 ? 1.8 : 3, 0, 7); g.fill(); }
+  g.fillStyle = accent === metal ? shade(metal, .7) : accent; g.fillRect(-30, 62, 60, 1.5);
   g.restore();
 }
 function drawBackground(g, p, res) {
@@ -242,7 +242,7 @@ function drawBackground(g, p, res) {
   g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
   if (b.kind === "solid") { g.fillStyle = b.a; g.fillRect(0, 0, W, H); }
   if (b.kind === "gradient") drawGradient(g, W, H, b.a, b.b);
-  if (b.kind === "elegant") drawElegant(g, W, H, b.a, b.b);
+  if (b.kind === "elegant") drawElegant(g, W, H, b.a, b.b, b.c || b.a);
   if (b.kind === "titanium") drawTitanium(g, W, H, b.a, b.b);
   if (b.kind === "photo" && res.photo) {
     const i = res.photo, k = Math.max(W / i.width, H / i.height), w = i.width * k, h = i.height * k;
@@ -312,6 +312,10 @@ export function buildFile(p, res, version, max) {
 // ---- Modelli -----------------------------------------------------------
 /** Pensati per 360×360; qui x è il centro dell'elemento. */
 const TEMPLATES = {
+  Notte: () => [{ kind: "elegant", a: "#8f8c88", b: "#15171b", c: "#e0302a" }, [
+    layer("weekday", { x: 127, y: 72, size: 28, color: "#e0302a", font: "standard", weight: 500 }), layer("date", { x: 224, y: 72, size: 28, color: "#d5d5d8", font: "standard", weight: 300 }),
+    layer("time", { x: 180, y: 126, size: 82, font: "standard", weight: 300 }),
+    ...[["heart", 106, 230], ["battery", 254, 230], ["steps", 180, 258]].map(([kind, x, y]) => layer(kind, { x, y, size: 28, font: "standard", weight: 500, icon: `v:${kind}`, accent: "#e0302a" }))]],
   Sera: () => [{ kind: "elegant", a: "#dcc49a", b: "#17303a" }, [
     layer("weekday", { x: 127, y: 72, size: 28, color: "#dcc49a", font: "standard", weight: 500 }), layer("date", { x: 224, y: 72, size: 28, color: "#f4efe6", font: "standard", weight: 300 }),
     layer("time", { x: 180, y: 126, size: 82, color: "#f4efe6", accent: "#f4efe6", font: "standard", weight: 300 }),
