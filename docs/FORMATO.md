@@ -54,4 +54,4 @@ Le cifre sono strisce da 14 immagini: `- . / 0 1 2 3 4 5 6 7 8 9 :`. I giorni so
 
 ## Si può leggere un quadrante dall'orologio?
 
-Non con i comandi conosciuti. `26 01` restituisce solo il numero del quadrante, `26 0A` i parametri del quadrante con foto. Il canale di aggiornamento firmware (`D0FF`, `6287`) è di sola scrittura e può rendere inutilizzabile l'orologio: Quadro non lo usa. Per questo la pagina conserva una copia dell'ultimo file inviato.
+Non con i comandi conosciuti. `26 01` restituisce solo il numero del quadrante, e resta uguale anche dopo l'invio di un quadrante personalizzato. A `26 0A` (parametri del quadrante con foto) l'S10 non risponde. Il canale di aggiornamento firmware (`D0FF`, `6287`) è di sola scrittura e può rendere inutilizzabile l'orologio: Quadro non lo usa. Per questo la pagina conserva una copia dell'ultimo file inviato.

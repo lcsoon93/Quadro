@@ -1,5 +1,5 @@
 // Collegamento Web Bluetooth con l'orologio.
-import { parseConfig, uploadFace } from "./facekit.js?v=7";
+import { parseConfig, uploadFace } from "./facekit.js?v=8";
 
 const uuid = n => `0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;
 const S = { command: uuid(0x55ff), data: uuid(0x56ff) };
@@ -95,23 +95,14 @@ export class Watch {
       this.note(`Risposte a 26 0A: ${got}`);
     } finally { this.busy = false; this.changed(); }
   }
-  /** Rilegge quale quadrante risulta attivo. */
-  async refresh() {
-    this.#queue = [];
-    await this.#command([0x26, 0x01]);
-    const until = Date.now() + 5000;
-    let c = null;
-    while (!c) c = parseConfig(await this.#next(Math.max(1, until - Date.now())));
-    this.config = c;
-  }
   async send(file, speed, progress) {
-    const slow = speed === "slow", fast = speed === "fast", began = Date.now();
+    const slow = speed === "slow", turbo = speed === "turbo", fast = turbo || speed === "fast", began = Date.now();
     let careful = !fast, count = 0;
     if (!this.connected) throw new Error("Collega prima l'orologio.");
     if (file.length > this.config.max) throw new Error("Il quadrante è troppo grande per l'orologio.");
     this.busy = true; this.#queue = [];
     let lock; try { lock = await navigator.wakeLock?.request("screen"); } catch {}
-    this.note(`Invio di ${file.length} byte${slow ? ", lento" : fast ? ", veloce" : ""}`);
+    this.note(`Invio di ${file.length} byte${slow ? ", lento" : turbo ? ", molto veloce" : fast ? ", veloce" : ""}`);
     try {
       await uploadFace(file, {
         command: b => this.#command(b),
@@ -125,7 +116,7 @@ export class Watch {
         next: async ms => { const r = await this.#next(ms); if (r[1] === 3 && r[2] === 3) careful = true; return r; },
         peek: () => { const i = this.#queue.findIndex(b => b[1] === 3 && b[2] === 3); if (i < 0) return null; careful = true; return this.#queue.splice(i, 1)[0]; },
         wait, progress,
-      }, slow ? 100 : 180);
+      }, slow ? 100 : turbo ? 244 : 180);        // 244: massimo dichiarato dall'S10 (lettura di 34F1)
       const seconds = Math.round((Date.now() - began) / 1000);
       this.note(`Invio riuscito in ${seconds} secondi`);
       return seconds;

@@ -1,6 +1,6 @@
-import { decodeFace } from "./facekit.js?v=7";
-import * as D from "./design.js?v=7";
-import { Watch } from "./watch.js?v=7";
+import { decodeFace } from "./facekit.js?v=8";
+import * as D from "./design.js?v=8";
+import { Watch } from "./watch.js?v=8";
 
 const $ = s => document.querySelector(s);
 function el(tag, props = {}, ...kids) {
@@ -39,7 +39,7 @@ let saveTimer; const saveSoon = () => { clearTimeout(saveTimer); saveTimer = set
 const LAST = "@last";
 let last = null;
 async function rememberSent(file) {
-  last = { id: LAST, file, project: structuredClone(p), photo: res.photoBlob || null, bin: res.bin || null, dial: watch.config?.dial ?? 0xFFFFFFFE, at: Date.now() };
+  last = { id: LAST, file, project: structuredClone(p), photo: res.photoBlob || null, bin: res.bin || null, at: Date.now() };
   try { await store("readwrite", s => s.put(last)); } catch {}
 }
 async function all() {
@@ -200,9 +200,9 @@ function watchPanel() {
       : sending ? [el("p", { id: "sendText" }, `Invio: ${Math.floor(sending.value * 100)}%`), el("progress", { id: "sendBar", max: 1, value: sending.value }), el("p", { className: "muted" }, "Tieni la pagina aperta e l'orologio vicino.")]
       : [sent && el("p", { className: sent.ok ? "good" : "bad" }, sent.text),
          el("p", { className: "muted" }, "Sostituisce il quadrante scaricato presente ora sull'orologio. Per tornare indietro, rimandane uno ufficiale da GloryFit."),
-         row("Velocità", el("select", { onchange: e => { speed = e.target.value; } }, Object.entries({ normal: "Normale", fast: "Veloce (prova)", slow: "Lenta" }).map(([v, t]) => el("option", { value: v, selected: v === speed }, t)))),
+         row("Velocità", el("select", { onchange: e => { speed = e.target.value; } }, Object.entries({ normal: "Normale", fast: "Veloce (prova)", turbo: "Molto veloce (prova)", slow: "Lenta" }).map(([v, t]) => el("option", { value: v, selected: v === speed }, t)))),
          btn(sent?.ok ? "Invia di nuovo" : "Invia all'orologio", send)]));
-    if (!sending) out.push(currentFace(c));
+    if (!sending) out.push(currentFace());
     out.push(el("section", {}, el("h2", {}, watch.name), el("div", { className: "row" }, "Firmware", el("span", {}, watch.firmware || "–")), el("div", { className: "row" }, "Schermo", el("span", {}, `${c.width} × ${c.height}`)),
       el("div", { className: "row" }, "Formato", el("span", {}, `${c.format}, fino a ${Math.round(c.max / 1024)} KB`)), !sending && btn("Scollega", () => watch.disconnect(), "second")));
   }
@@ -211,21 +211,18 @@ function watchPanel() {
   return out;
 }
 
-function currentFace(c) {
-  const box = el("section", {}, el("h2", {}, "Quadrante sull'orologio"));
-  if (last && last.dial === c.dial) {
+function currentFace() {
+  const box = el("section", {}, el("h2", {}, "Ultimo quadrante inviato"));
+  if (last) {
     const when = new Date(last.at).toLocaleString("it", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
     box.append(el("p", {}, `«${last.project.name}», inviato il ${when}`),
+      el("p", { className: "muted" }, "È la copia esatta del file inviato da questa pagina. L'orologio non permette di verificare se nel frattempo è stato cambiato."),
       btn("Esporta questo quadrante", guard(() => shareFile(last.file, last.project.name)), "second"),
       btn("Apri una copia nell'editor", guard(async () => {
         const n = structuredClone(last.project); n.id = D.layer("text", {}).id; n.name += " copia";
         await start(n, await resources(last));
       }), "second"));
-  } else {
-    const catalog = c.dial && c.dial < 0xFFFFFFFE;
-    box.append(el("p", {}, catalog ? `Quadrante n. ${c.dial}` : c.dial === 0xFFFFFFFE ? "Personalizzato" : "Non indicato"),
-      el("p", { className: "muted", style: "margin:0" }, "Non è l'ultimo inviato da questa pagina, quindi non si può esportare: l'orologio comunica solo il numero, non il contenuto."));
-  }
+  } else box.append(el("p", { className: "muted" }, "Dopo il prossimo invio troverai qui una copia da esportare. L'orologio non permette di scaricare il quadrante che contiene."));
   box.append(btn(watch.busy ? "Analisi in corso…" : "Analizza orologio (sola lettura)", guard(async () => { if (watch.busy) return; await watch.analyze(); toast("Analisi finita: tocca Copia registro."); }), "second"));
   return box;
 }
@@ -238,9 +235,8 @@ async function send() {
   if (sending) return;
   sent = null; sending = { value: 0 }; panel(); await pause();
   try {
-    const file = D.buildFile(p, res, watch.config.format, watch.config.max, speed === "fast");
+    const file = D.buildFile(p, res, watch.config.format, watch.config.max, speed === "fast" || speed === "turbo");
     const seconds = await watch.send(file, speed, v => { sending.value = v; const t = $("#sendText"); if (t) { t.textContent = `Invio: ${Math.floor(v * 100)}%`; $("#sendBar").value = v; } });
-    await watch.refresh().catch(() => {});
     await rememberSent(file);
     sent = { ok: true, text: `Inviato in ${seconds} secondi (${Math.round(file.length / 1024)} KB). Controlla l'orologio.` };
   } catch (e) { sent = { ok: false, text: e.message }; }
