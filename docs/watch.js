@@ -1,8 +1,10 @@
 // Collegamento Web Bluetooth con l'orologio.
-import { parseConfig, uploadFace } from "./facekit.js?v=5";
+import { parseConfig, uploadFace } from "./facekit.js?v=7";
 
 const uuid = n => `0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;
 const S = { command: uuid(0x55ff), data: uuid(0x56ff) };
+// Servizi aggiuntivi della famiglia: se ne controlla solo la presenza. Quelli di aggiornamento firmware non vengono mai usati.
+const EXTRA = { "60FF (secondario)": uuid(0x60ff), "D0FF (firmware)": "0000d0ff-3c17-d293-8e48-14fe2e4da212", "6287 (firmware)": "00006287-3c17-d293-8e48-14fe2e4da212", "02FD (trasporto Realtek)": "000002fd-3c17-d293-8e48-14fe2e4da212" };
 const hex = b => Array.from(b, v => v.toString(16).padStart(2, "0").toUpperCase()).join(" ");
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -17,7 +19,7 @@ export class Watch {
   async connect() {
     this.log = []; this.config = null; this.firmware = ""; this.#version = null; this.#queue = [];
     let device;
-    try { device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: Object.values(S) }); }
+    try { device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [...Object.values(S), ...Object.values(EXTRA)] }); }
     catch (e) { this.note(`Scelta: ${e.name}: ${e.message}`); throw new Error("Nessun orologio scelto."); }
     if (this.#device !== device) device.addEventListener("gattserverdisconnected", () => { this.config = null; this.note("Scollegato"); this.#wake?.(); });
     this.#device = device; this.name = device.name || "Orologio";
@@ -70,6 +72,37 @@ export class Watch {
     if (c.properties?.write && c.writeValueWithResponse) return c.writeValueWithResponse(b);
     if (c.properties?.writeWithoutResponse && c.writeValueWithoutResponse) return c.writeValueWithoutResponse(b);
     return c.writeValue(b);
+  }
+  /** Solo letture: capacità dichiarate, servizi presenti e parametri del quadrante con foto (26 0A). */
+  async analyze() {
+    if (!this.connected || this.busy) throw new Error("Collega prima l'orologio.");
+    this.busy = true;
+    const limit = (p, ms) => Promise.race([p, wait(ms).then(() => { throw new Error("nessuna risposta"); })]);
+    try {
+      this.note("— Analisi (sola lettura) —");
+      for (const [name, c] of [["33F1", this.#cmd], ["34F1", this.#data]]) {
+        try { const v = await limit(c.readValue(), 4000); this.note(`Lettura ${name}: ${hex(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))}`); }
+        catch (e) { this.note(`Lettura ${name}: ${e.message}`); }
+      }
+      for (const [name, id] of Object.entries(EXTRA)) {
+        try { await limit(this.#device.gatt.getPrimaryService(id), 4000); this.note(`Servizio ${name}: presente`); }
+        catch { this.note(`Servizio ${name}: non rilevato`); }
+      }
+      this.#queue = [];
+      await this.#command([0x26, 0x0A]);
+      let got = 0; const until = Date.now() + 4000;
+      while (Date.now() < until) { try { if ((await this.#next(until - Date.now()))[1] === 0x0A) got++; } catch { break; } }
+      this.note(`Risposte a 26 0A: ${got}`);
+    } finally { this.busy = false; this.changed(); }
+  }
+  /** Rilegge quale quadrante risulta attivo. */
+  async refresh() {
+    this.#queue = [];
+    await this.#command([0x26, 0x01]);
+    const until = Date.now() + 5000;
+    let c = null;
+    while (!c) c = parseConfig(await this.#next(Math.max(1, until - Date.now())));
+    this.config = c;
   }
   async send(file, speed, progress) {
     const slow = speed === "slow", fast = speed === "fast", began = Date.now();

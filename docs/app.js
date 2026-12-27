@@ -1,6 +1,6 @@
-import { decodeFace } from "./facekit.js?v=5";
-import * as D from "./design.js?v=5";
-import { Watch } from "./watch.js?v=5";
+import { decodeFace } from "./facekit.js?v=7";
+import * as D from "./design.js?v=7";
+import { Watch } from "./watch.js?v=7";
 
 const $ = s => document.querySelector(s);
 function el(tag, props = {}, ...kids) {
@@ -35,9 +35,16 @@ async function save() {
   try { await store("readwrite", s => s.put(item)); } catch {}
 }
 let saveTimer; const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
+// Copia esatta dell'ultimo quadrante arrivato sull'orologio: il protocollo non permette di rileggerlo.
+const LAST = "@last";
+let last = null;
+async function rememberSent(file) {
+  last = { id: LAST, file, project: structuredClone(p), photo: res.photoBlob || null, bin: res.bin || null, dial: watch.config?.dial ?? 0xFFFFFFFE, at: Date.now() };
+  try { await store("readwrite", s => s.put(last)); } catch {}
+}
 async function all() {
   let list; try { list = await store("readonly", s => s.getAll()); } catch {}
-  return (list || [...memory.values()]).sort((a, b) => b.at - a.at);
+  return (list || [...memory.values()]).filter(i => i.id !== LAST).sort((a, b) => b.at - a.at);
 }
 
 // ---- Stato -------------------------------------------------------------
@@ -195,12 +202,32 @@ function watchPanel() {
          el("p", { className: "muted" }, "Sostituisce il quadrante scaricato presente ora sull'orologio. Per tornare indietro, rimandane uno ufficiale da GloryFit."),
          row("Velocità", el("select", { onchange: e => { speed = e.target.value; } }, Object.entries({ normal: "Normale", fast: "Veloce (prova)", slow: "Lenta" }).map(([v, t]) => el("option", { value: v, selected: v === speed }, t)))),
          btn(sent?.ok ? "Invia di nuovo" : "Invia all'orologio", send)]));
+    if (!sending) out.push(currentFace(c));
     out.push(el("section", {}, el("h2", {}, watch.name), el("div", { className: "row" }, "Firmware", el("span", {}, watch.firmware || "–")), el("div", { className: "row" }, "Schermo", el("span", {}, `${c.width} × ${c.height}`)),
       el("div", { className: "row" }, "Formato", el("span", {}, `${c.format}, fino a ${Math.round(c.max / 1024)} KB`)), !sending && btn("Scollega", () => watch.disconnect(), "second")));
   }
   if (!sending) out.push(el("section", {}, btn("Esporta file .bin", exportFile, "second")));
   if (watch.log.length && !sending) out.push(el("section", {}, el("details", {}, el("summary", {}, "Registro tecnico"), el("pre", {}, watch.log.join("\n"))), el("div", { style: "height:12px" }), btn("Copia registro", guard(async () => { await navigator.clipboard.writeText(watch.log.join("\n")); toast("Registro copiato."); }), "second")));
   return out;
+}
+
+function currentFace(c) {
+  const box = el("section", {}, el("h2", {}, "Quadrante sull'orologio"));
+  if (last && last.dial === c.dial) {
+    const when = new Date(last.at).toLocaleString("it", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    box.append(el("p", {}, `«${last.project.name}», inviato il ${when}`),
+      btn("Esporta questo quadrante", guard(() => shareFile(last.file, last.project.name)), "second"),
+      btn("Apri una copia nell'editor", guard(async () => {
+        const n = structuredClone(last.project); n.id = D.layer("text", {}).id; n.name += " copia";
+        await start(n, await resources(last));
+      }), "second"));
+  } else {
+    const catalog = c.dial && c.dial < 0xFFFFFFFE;
+    box.append(el("p", {}, catalog ? `Quadrante n. ${c.dial}` : c.dial === 0xFFFFFFFE ? "Personalizzato" : "Non indicato"),
+      el("p", { className: "muted", style: "margin:0" }, "Non è l'ultimo inviato da questa pagina, quindi non si può esportare: l'orologio comunica solo il numero, non il contenuto."));
+  }
+  box.append(btn(watch.busy ? "Analisi in corso…" : "Analizza orologio (sola lettura)", guard(async () => { if (watch.busy) return; await watch.analyze(); toast("Analisi finita: tocca Copia registro."); }), "second"));
+  return box;
 }
 
 let connecting = false;
@@ -213,16 +240,21 @@ async function send() {
   try {
     const file = D.buildFile(p, res, watch.config.format, watch.config.max, speed === "fast");
     const seconds = await watch.send(file, speed, v => { sending.value = v; const t = $("#sendText"); if (t) { t.textContent = `Invio: ${Math.floor(v * 100)}%`; $("#sendBar").value = v; } });
+    await watch.refresh().catch(() => {});
+    await rememberSent(file);
     sent = { ok: true, text: `Inviato in ${seconds} secondi (${Math.round(file.length / 1024)} KB). Controlla l'orologio.` };
   } catch (e) { sent = { ok: false, text: e.message }; }
   sending = null; panel();
 }
 const exportFile = guard(async () => {
   const data = D.buildFile(p, res, watch.config?.format === 1 ? 1 : 2, watch.config?.max || 1 << 20);
-  const name = (p.name.replace(/[^\p{L}\p{N} ._-]/gu, "").trim() || "Quadrante") + ".bin", f = new File([data], name, { type: "application/octet-stream" });
+  await shareFile(data, p.name);
+});
+async function shareFile(data, title) {
+  const name = (title.replace(/[^\p{L}\p{N} ._-]/gu, "").trim() || "Quadrante") + ".bin", f = new File([data], name, { type: "application/octet-stream" });
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== "AbortError") throw e; } return; }
   const a = el("a", { href: URL.createObjectURL(f), download: name }); document.body.append(a); a.click(); a.remove();
-});
+}
 
 // ---- Libreria ----------------------------------------------------------
 async function start(project, r = {}) { res = r; p = project; selected = null; sent = null; tab = "layers"; await save(); refresh(); $("#library").close(); }
@@ -251,6 +283,7 @@ $("#binInput").onchange = guard(async e => {
   await start(D.fromImport(f.name.replace(/\.[^.]*$/, ""), base), { bin, base });
 });
 
+try { last = (await store("readonly", s => s.get(LAST))) || null; } catch {}
 const first = (await all())[0];
 try { if (first) await open(first); } catch {}
 if (!p) { p = D.fromTemplate("Digitale"); res = {}; await save(); refresh(); }

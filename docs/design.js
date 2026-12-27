@@ -1,6 +1,6 @@
 // Progetti, disegno degli elementi e creazione del file.
-import { encodeFace, isHand, NAMES } from "./facekit.js?v=5";
-import { techWidth, techDraw, techCan, drawIcon, ICONS } from "./tech.js?v=5";
+import { encodeFace, isHand, NAMES } from "./facekit.js?v=7";
+import { techWidth, techDraw, techCan, drawIcon, ICONS } from "./tech.js?v=7";
 export { ICONS };
 
 export const DAYS = { it: ["DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB"], en: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] };
