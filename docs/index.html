@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12141c">
+<title>Quadro · prova di collegamento</title>
+<style>
+:root { color-scheme: dark; --bg:#12141c; --card:#1d202b; --text:#f3f4f7; --muted:#a9afbb; --accent:#ff7a3c; --ok:#6fdc8c; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:17px/1.45 -apple-system, system-ui, sans-serif; }
+main { max-width:560px; margin:0 auto; padding:28px 16px calc(40px + env(safe-area-inset-bottom)); }
+h1 { font-size:30px; margin:0 0 6px; } h2 { font-size:18px; margin:0 0 10px; }
+p { margin:0 0 12px; } .muted { color:var(--muted); font-size:15px; }
+section { background:var(--card); border-radius:16px; padding:16px; margin-top:16px; }
+button { width:100%; min-height:50px; border:0; border-radius:12px; font:600 17px/1.2 inherit; font-family:inherit; background:var(--accent); color:#1a0d05; padding:12px; }
+button.second { background:#333847; color:var(--text); }
+button:disabled { opacity:.5; }
+#status { margin:14px 0 0; } #status.bad { color:#ffb08a; } #status.good { color:var(--ok); }
+dl { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; margin:0; } dt { color:var(--muted); } dd { margin:0; text-align:right; overflow-wrap:anywhere; }
+pre { font:12px/1.5 ui-monospace, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 12px; user-select:text; -webkit-user-select:text; }
+ol { margin:0; padding-left:22px; } li + li { margin-top:8px; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Quadro</h1>
+  <p class="muted">Prova di collegamento. Legge versione, schermo e formato dell'orologio. Non invia quadranti e non cambia nulla.</p>
+
+  <section id="unsupported" hidden>
+    <h2>Apri questa pagina in Bluefy</h2>
+    <p>Questo browser non può usare il Bluetooth. Installa Bluefy dall'App Store e apri lì lo stesso indirizzo.</p>
+    <button class="second" id="copyUrl">Copia indirizzo</button>
+  </section>
+
+  <section id="connectBox">
+    <button id="connect">Collega l'orologio</button>
+    <p id="status" role="status" class="muted">Prima chiudi del tutto GloryFit e tieni l'orologio vicino.</p>
+  </section>
+
+  <section id="result" hidden>
+    <h2>Il tuo orologio</h2>
+    <dl id="facts"></dl>
+  </section>
+
+  <section id="logBox" hidden>
+    <h2>Registro tecnico</h2>
+    <pre id="log"></pre>
+    <button class="second" id="copyLog">Copia registro</button>
+  </section>
+
+  <section>
+    <h2>Se l'orologio non compare</h2>
+    <ol>
+      <li>In Impostazioni › App › GloryFit disattiva il Bluetooth, poi riprova. Alla fine riattivalo.</li>
+      <li>Spegni e riaccendi il Bluetooth dell'iPhone.</li>
+      <li>Controlla che Bluefy abbia il permesso Bluetooth.</li>
+    </ol>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const uuid = n => `0000${n.toString(16)}-0000-1000-8000-00805f9b34fb`;
+const SERVICES = { command: uuid(0x55ff), data: uuid(0x56ff) };
+const CH = { write: uuid(0x33f1), notify: uuid(0x33f2), dataWrite: uuid(0x34f1), dataNotify: uuid(0x34f2) };
+const hex = b => [...b].map(v => v.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const lines = [];
+
+function note(s) { lines.push(s); $("log").textContent = lines.join("\n"); $("logBox").hidden = false; }
+function status(s, kind = "") { $("status").textContent = s; $("status").className = kind || "muted"; }
+
+function parseConfig(b) {
+  if (b.length < 15 || b[0] !== 0x26 || b[1] !== 0x01) return null;
+  const be = (o, n) => b.slice(o, o + n).reduce((a, v) => a * 256 + v, 0);
+  const level = b.length > 15 ? b[15] : null;
+  return { dial: be(2, 4), width: be(6, 2), height: be(8, 2), shape: b[10], max: be(11, 4),
+           format: level === null || level === 0 || level === 255 ? 1 : level };
+}
+
+function show(facts) {
+  $("facts").replaceChildren(...facts.flatMap(([k, v]) => {
+    const t = document.createElement("dt"), d = document.createElement("dd");
+    t.textContent = k; d.textContent = v; return [t, d];
+  }));
+  $("result").hidden = false;
+}
+
+async function connect() {
+  lines.length = 0; $("result").hidden = true;
+  let device, reply = {};
+  try {
+    device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: Object.values(SERVICES) });
+  } catch (e) {
+    note(`Scelta: ${e.name}: ${e.message}`);
+    return status("Nessun orologio scelto. Tocca di nuovo per riprovare.", "bad");
+  }
+  try {
+    note(`Dispositivo: ${device.name || "senza nome"}`);
+    status("Collegamento in corso…");
+    const server = await Promise.race([device.gatt.connect(), wait(20000).then(() => { throw new Error("nessuna risposta in 20 secondi"); })]);
+    const command = await server.getPrimaryService(SERVICES.command);
+    note("Servizio comandi 55FF: presente");
+    const write = await command.getCharacteristic(CH.write);
+    const channels = [await command.getCharacteristic(CH.notify)];
+    let dataOk = false;
+    try {
+      const data = await server.getPrimaryService(SERVICES.data);
+      await data.getCharacteristic(CH.dataWrite);
+      channels.push(await data.getCharacteristic(CH.dataNotify));
+      dataOk = true;
+      note("Servizio dati 56FF: presente");
+    } catch (e) { note(`Servizio dati 56FF: ${e.message}`); }
+
+    for (const c of channels) {
+      c.addEventListener("characteristicvaluechanged", ev => {
+        const v = ev.target.value, b = Array.from(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+        // Solo versione e quadranti: i dati di salute non finiscono nel registro.
+        if (b[0] !== 0xA1 && b[0] !== 0x26) return;
+        note(`← ${hex(b)}`);
+        reply[b[0]] = b;
+      });
+      await c.startNotifications();
+    }
+
+    async function ask(bytes) {
+      note(`→ ${hex(bytes)}`);
+      const buf = new Uint8Array(bytes);
+      if (write.properties && write.properties.write && write.writeValueWithResponse) await write.writeValueWithResponse(buf);
+      else if (write.writeValueWithoutResponse && write.properties && write.properties.writeWithoutResponse) await write.writeValueWithoutResponse(buf);
+      else await write.writeValue(buf);
+      for (let i = 0; i < 40 && !reply[bytes[0]]; i++) await wait(100);
+      return reply[bytes[0]];
+    }
+    status("Collegato, leggo i dati…");
+    const version = await ask([0xA1]);
+    const config = parseConfig(await ask([0x26, 0x01]) || []);
+    const facts = [["Nome", device.name || "senza nome"]];
+    if (version) facts.push(["Firmware", String.fromCharCode(...version.slice(1).filter(v => v >= 32 && v < 127)) || "non leggibile"]);
+    if (config) {
+      facts.push(["Schermo", `${config.width} × ${config.height}`], ["Peso massimo", `${Math.round(config.max / 1024)} KB`],
+                 ["Formato", String(config.format)],
+                 ["Quadrante attuale", config.dial === 0xFFFFFFFE ? "Personalizzato" : config.dial === 0xFFFFFFFF || !config.dial ? "Non indicato" : `n. ${config.dial}`]);
+    }
+    facts.push(["Canale quadranti", dataOk ? "presente" : "assente"]);
+    show(facts);
+    if (config) status("Funziona. Copia il registro e incollalo nella chat con Claude.", "good");
+    else status("Collegato, ma l'orologio non comunica il formato. Copia il registro e incollalo nella chat con Claude.", "bad");
+  } catch (e) {
+    note(`Errore: ${e.name}: ${e.message}`);
+    status("Collegamento non riuscito. Copia il registro e incollalo nella chat con Claude.", "bad");
+  } finally {
+    if (device.gatt.connected) device.gatt.disconnect();
+  }
+}
+
+async function copy(text, button) {
+  const old = button.dataset.label || (button.dataset.label = button.textContent);
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copiato"; }
+  catch { button.textContent = "Tieni premuto sul testo per copiarlo"; }
+  setTimeout(() => { button.textContent = old; }, 2500);
+}
+
+$("copyLog").onclick = e => copy(lines.join("\n"), e.currentTarget);
+$("copyUrl").onclick = e => copy(location.href, e.currentTarget);
+$("connect").onclick = async () => { $("connect").disabled = true; try { await connect(); } finally { $("connect").disabled = false; } };
+if (!navigator.bluetooth) { $("unsupported").hidden = false; $("connectBox").hidden = true; }
+</script>
+</body>
+</html>
